@@ -1,0 +1,434 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{PrimaryNavy}{HTML}{1B365D}
+\definecolor{AccentSlate}{HTML}{4A5568}
+\definecolor{RuleGray}{HTML}{CBD5E0}
+
+\titleformat{\section}
+  {\Large\bfseries\color{PrimaryNavy}}
+  {\thesection.}{0.6em}{}
+\titleformat{\subsection}
+  {\large\bfseries\color{PrimaryNavy}}
+  {\thesubsection}{0.6em}{}
+
+\pagestyle{fancy}
+\setlength{\headheight}{14pt}
+\fancyhf{}
+\fancyhead[L]{\small\color{AccentSlate}Customer Segmentation Using K-Means Clustering}
+\fancyhead[R]{\small\color{AccentSlate}Data Mining Semester Project}
+\fancyfoot[C]{\small\color{AccentSlate}Page \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+\setlength{\parskip}{0.55em}
+\setlength{\parindent}{0pt}
+
+\begin{document}
+
+% =========================================================
+% 1. COVER PAGE
+% =========================================================
+\begin{titlepage}
+    \centering
+    \vspace*{0.4cm}
+    {\large\textsc{[University / Department Name Placeholder]}\par}
+    \vspace{0.3cm}
+    {\color{RuleGray}\rule{\textwidth}{1pt}\par}
+    \vspace{1.0cm}
+
+    {\Huge\bfseries\color{PrimaryNavy} Customer Segmentation Using\\[0.35em] K-Means Clustering\par}
+    \vspace{0.45cm}
+    {\Large\color{AccentSlate} Semester Project Report --- Data Mining \& Machine Learning\par}
+    \vspace{1.0cm}
+
+    \begin{table}[H]
+        \centering
+        \renewcommand{\arraystretch}{1.35}
+        \begin{tabular}{@{}ll@{}}
+            \toprule
+            \textbf{Submitted By} & \textbf{Registration Number} \\
+            \midrule
+            Muhammad Zunair & 240901025 \\
+            Muhammad Zubair & 240901008 \\
+            Qamar u Zaman & 240901015 \\
+            \bottomrule
+        \end{tabular}
+    \end{table}
+
+    \vspace{0.6cm}
+    {\normalsize
+        \textbf{Course Instructor:} [Instructor Name Placeholder]\\[0.3em]
+        \textbf{Submission Date:} December 26, 2026
+    \par}
+
+    \vspace{0.9cm}
+    {\color{RuleGray}\rule{0.75\textwidth}{0.6pt}\par}
+    \vspace{0.5cm}
+
+    {\normalsize\bfseries\color{PrimaryNavy} Live Deployed Web Application\par}
+    \vspace{0.2cm}
+    {\small\url{https://customer-segmentation-kmeans-aeiqn2es5f6xjt9rqlnylt.streamlit.app/}\par}
+    \vspace{0.4cm}
+    \includegraphics[width=3.6cm]{../assets/app_qr.png}\par
+    \vspace{0.15cm}
+    {\footnotesize\itshape\color{AccentSlate} Scan QR code to open the live Streamlit application.\par}
+
+    \vfill
+\end{titlepage}
+
+% =========================================================
+% 2. ABSTRACT
+% =========================================================
+\section*{Abstract}
+\addcontentsline{toc}{section}{Abstract}
+This project presents an end-to-end interactive customer segmentation system built using the K-Means clustering algorithm on the Mall Customer Segmentation dataset ($n = 200$ customers, $5$ attributes). Implemented in Python with Scikit-learn, Pandas, Plotly, and Streamlit, the application guides users through exploratory data analysis, principled preprocessing (excluding non-behavioral identifiers such as \texttt{CustomerID} and standardizing numerical features via \texttt{StandardScaler}), and model evaluation across $K \in [2, 10]$ using Within-Cluster Sum of Squares (WCSS) and the Silhouette Score. Experimental evaluation demonstrates a clear elbow and peak Silhouette Score of $0.5547$ (with $\text{WCSS} = 65.57$) at $K = 5$ (\texttt{random\_state = 42}). The resulting five segments---Core/Balanced, VIP Target, Impulse Buyers, Untapped Potential, and Budget-Conscious---are profiled demographically and translated into targeted retail marketing strategies. The trained pipeline is persisted with Joblib and deployed publicly on Streamlit Community Cloud.
+
+\tableofcontents
+\newpage
+
+% =========================================================
+% 3. INTRODUCTION
+% =========================================================
+\section{Introduction}
+Retailers and shopping malls collect substantial customer data, including demographics, income indicators, and spending behavior. Treating an entire customer base with a single uniform marketing campaign wastes promotional budget and lowers conversion rates. \textit{Customer segmentation} addresses this challenge by partitioning customers into distinct, internally cohesive groups that share similar purchasing characteristics.
+
+In data mining, unsupervised clustering algorithms discover such groupings directly from unlabeled data. Among partitioning methods, \textbf{K-Means clustering} is widely adopted in industry and academia for its mathematical clarity, computational efficiency, and interpretability. This project demonstrates how K-Means, combined with proper feature scaling and quantitative validation metrics, powers an interactive decision-support dashboard for retail analytics.
+
+% =========================================================
+% 4. PROBLEM STATEMENT
+% =========================================================
+\section{Problem Statement}
+Given historical mall customer records containing \texttt{CustomerID}, \texttt{Gender}, \texttt{Age}, \texttt{Annual Income (k\$)}, and \texttt{Spending Score (1-100)}, there are no pre-existing segment labels. The problem is to:
+\begin{enumerate}[leftmargin=1.5em]
+    \item Identify which attributes are mathematically appropriate for distance-based clustering.
+    \item Determine an appropriate number of customer segments $K$ without ground-truth labels.
+    \item Group customers into reproducible, well-separated clusters and interpret each segment for actionable business decision-making.
+\end{enumerate}
+
+% =========================================================
+% 5. PROJECT OBJECTIVES
+% =========================================================
+\section{Project Objectives}
+\begin{itemize}[leftmargin=1.5em]
+    \item Load, validate, and explore the Mall Customers dataset through summary statistics and interactive visualizations.
+    \item Apply clean preprocessing: exclude \texttt{CustomerID}, check for missing values and duplicates, and standardize numerical features using \texttt{StandardScaler}.
+    \item Evaluate candidate cluster counts $K$ using the Elbow Method (WCSS / Inertia) and Silhouette Score.
+    \item Train a reproducible K-Means model, visualize clusters and centroids in 2D/3D, and persist the model and scaler with Joblib.
+    \item Profile each segment's actual demographics and purchasing metrics, provide business recommendations, and allow downloading the clustered dataset.
+\end{itemize}
+
+% =========================================================
+% 6. SCOPE OF THE PROJECT
+% =========================================================
+\section{Scope of the Project}
+The application covers the full unsupervised clustering workflow for tabular retail customer data:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Data Ingestion:} Built-in loading of \texttt{data/Mall\_Customers.csv} plus validated custom CSV upload.
+    \item \textbf{Interactive Analytics:} Four dedicated Streamlit pages covering exploration, preprocessing, clustering analysis, and segment insights.
+    \item \textbf{Model Persistence \& Inference:} Saving and reloading the fitted scaler and K-Means model via Joblib for consistent predictions on new customer inputs.
+    \item \textbf{Cloud Deployment:} Public hosting via Streamlit Community Cloud accessible from any browser or mobile device via QR code.
+\end{itemize}
+
+% =========================================================
+% 7. DATASET DESCRIPTION
+% =========================================================
+\section{Dataset Description}
+The project uses the Mall Customer Segmentation dataset (\texttt{data/Mall\_Customers.csv}). Inspection of the actual file confirms the following verified properties:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Dimensions:} $200$ rows (customers) and $5$ columns.
+    \item \textbf{Data Quality:} $0$ missing values across all columns and $0$ duplicate records.
+    \item \textbf{Schema \& Summary:}
+\end{itemize}
+
+\begin{table}[H]
+    \centering
+    \caption{Verified Schema and Descriptive Statistics of \texttt{Mall\_Customers.csv} ($n = 200$).}
+    \renewcommand{\arraystretch}{1.25}
+    \begin{tabular}{@{}llrrrr@{}}
+        \toprule
+        \textbf{Column} & \textbf{Type} & \textbf{Mean} & \textbf{Std. Dev.} & \textbf{Min} & \textbf{Max} \\
+        \midrule
+        \texttt{CustomerID} & \texttt{int64} & 100.50 & 57.88 & 1 & 200 \\
+        \texttt{Gender} & \texttt{str} & \multicolumn{4}{c}{Female: 112 (56.0\%), Male: 88 (44.0\%)} \\
+        \texttt{Age} & \texttt{int64} & 38.85 & 13.97 & 18 & 70 \\
+        \texttt{Annual Income (k\$)} & \texttt{int64} & 60.56 & 26.26 & 15 & 137 \\
+        \texttt{Spending Score (1-100)} & \texttt{int64} & 50.20 & 25.82 & 1 & 99 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+% =========================================================
+% 8. DATA EXPLORATION
+% =========================================================
+\section{Data Exploration}
+Exploratory Data Analysis (EDA) was performed before modeling to understand feature distributions and relationships:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Gender Balance:} Female customers represent $56.0\%$ ($112$) and Male customers represent $44.0\%$ ($88$), providing a balanced demographic baseline for post-clustering profiling.
+    \item \textbf{Numeric Distributions:} Age spans $18$--$70$ with concentration in young-to-middle adulthood ($25$--$45$). Annual Income spans \$15k--\$137k (median \$61.5k), and Spending Score spans $1$--$99$ (median $50.0$).
+    \item \textbf{Correlation Analysis:} Pairwise Pearson correlations among \texttt{Age}, \texttt{Annual Income (k\$)}, and \texttt{Spending Score (1-100)} are close to zero, indicating low linear redundancy and confirming that each variable captures distinct customer behavior.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.72\textwidth]{../assets/fig1_gender_dist.png}
+    \caption{Customer distribution by gender ($n = 200$).}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{../assets/fig2_feature_dists.png}
+    \caption{Histograms and kernel density estimates for Age, Annual Income, and Spending Score.}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.65\textwidth]{../assets/fig3_correlation_heatmap.png}
+    \caption{Pearson correlation matrix of numeric behavioral features.}
+\end{figure}
+
+% =========================================================
+% 9. DATA PREPROCESSING
+% =========================================================
+\section{Data Preprocessing}
+Careful preprocessing ensures that distance calculations in K-Means reflect true behavioral similarity:
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Exclusion of \texttt{CustomerID}:} \texttt{CustomerID} ($1$--$200$) is an arbitrary sequential key. Including it would inject artificial distance between customers without any behavioral meaning.
+    \item \textbf{Handling \texttt{Gender}:} Because K-Means relies on Euclidean distance, encoding categorical labels into arbitrary integers or one-hot vectors alongside continuous income/spending scales can distort cluster geometry. Instead, \texttt{Gender} is preserved for post-clustering segment profiling.
+    \item \textbf{Missing Values \& Duplicates:} The preprocessing module verifies and removes exact duplicates and imputes numeric nulls with the column median when custom CSVs are uploaded. On \texttt{Mall\_Customers.csv}, $0$ duplicates and $0$ nulls were found.
+    \item \textbf{Feature Standardization (\texttt{StandardScaler}):} K-Means computes Euclidean distance. Without scaling, features with larger numeric ranges dominate smaller-range features. \texttt{StandardScaler} transforms each selected feature to zero mean ($\mu = 0$) and unit variance ($\sigma = 1$):
+    \begin{equation}
+        z = \frac{x - \mu}{\sigma}
+    \end{equation}
+    The fitted scaler is stored in \texttt{st.session\_state} and saved alongside the model so future predictions use the exact same transformation.
+\end{enumerate}
+
+% =========================================================
+% 10. INTRODUCTION TO K-MEANS
+% =========================================================
+\section{Introduction to K-Means}
+K-Means is an iterative, centroid-based unsupervised learning algorithm that partitions $n$ data points into $K$ disjoint clusters $\{C_1, C_2, \dots, C_K\}$. Given a set of observations $\mathbf{x}_i \in \mathbb{R}^d$, K-Means minimizes the Within-Cluster Sum of Squares (WCSS), also called \textit{inertia}:
+\begin{equation}
+    \text{WCSS} = \sum_{j=1}^{K} \sum_{\mathbf{x}_i \in C_j} \|\mathbf{x}_i - \boldsymbol{\mu}_j\|_2^2
+\end{equation}
+where $\boldsymbol{\mu}_j$ is the centroid (mean vector) of cluster $C_j$, and $\|\mathbf{x}_i - \boldsymbol{\mu}_j\|_2$ is the Euclidean distance:
+\begin{equation}
+    d(\mathbf{x}, \boldsymbol{\mu}) = \sqrt{\sum_{m=1}^{d} (x_m - \mu_m)^2}
+\end{equation}
+Using \texttt{k-means++} initialization, the algorithm repeats two steps until centroids stabilize: (1) assign each point to the nearest centroid, and (2) recompute each centroid as the mean of its assigned points.
+
+% =========================================================
+% 11. METHODOLOGY
+% =========================================================
+\section{Methodology}
+The end-to-end data mining workflow follows five structured stages:
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{Data Ingestion \& Validation:} Load \texttt{Mall\_Customers.csv} and verify schema, types, and completeness.
+    \item \textbf{Exploratory Analysis:} Inspect distributions and scatter relationships to select primary clustering features (\texttt{Annual Income (k\$)} and \texttt{Spending Score (1-100)}, with optional inclusion of \texttt{Age}).
+    \item \textbf{Preprocessing:} Exclude \texttt{CustomerID}, clean duplicates/nulls, and apply \texttt{StandardScaler}.
+    \item \textbf{Model Selection \& Training:} Sweep $K \in [2, 10]$ with \texttt{random\_state = 42}, analyze Elbow and Silhouette curves, and fit the final K-Means model.
+    \item \textbf{Profiling \& Deployment:} Inverse-transform centroids to original units, compute per-cluster demographics, interpret business strategies, and deploy via Streamlit.
+\end{enumerate}
+
+% =========================================================
+% 12. SYSTEM ARCHITECTURE
+% =========================================================
+\section{System Architecture}
+The application separates data-mining logic (\texttt{app/utils/}) from presentation (\texttt{app/pages/}) to ensure modularity, testability, and clean deployment:
+
+\begin{table}[H]
+    \centering
+    \caption{Modular Project Architecture.}
+    \renewcommand{\arraystretch}{1.25}
+    \begin{tabular}{@{}lp{9.5cm}@{}}
+        \toprule
+        \textbf{Module / File} & \textbf{Responsibility} \\
+        \midrule
+        \texttt{app/Home.py} & Entry point, project overview, dataset metrics, and custom CSV upload. \\
+        \texttt{app/pages/1\_Data\_Exploration.py} & Dataset preview, missing/duplicate checks, and EDA visualizations. \\
+        \texttt{app/pages/2\_Data\_Preprocessing.py} & Interactive feature selection, cleaning summary, and \texttt{StandardScaler}. \\
+        \texttt{app/pages/3\_Clustering\_Analysis.py} & Elbow Method, Silhouette comparison, K-Means fitting, and Joblib export. \\
+        \texttt{app/pages/4\_Cluster\_Insights.py} & Segment profiles, marketing strategies, live prediction, and CSV download. \\
+        \texttt{app/utils/data\_loader.py} & Path-safe CSV loading, schema validation, and summary statistics. \\
+        \texttt{app/utils/preprocessing.py} & Duplicate/null handling and \texttt{StandardScaler} fit/transform. \\
+        \texttt{app/utils/clustering.py} & $K$-sweep evaluation, K-Means training, and Joblib bundle persistence. \\
+        \texttt{app/utils/visualizations.py} & Reusable Plotly, Matplotlib, and Seaborn chart builders. \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+% =========================================================
+% 13. IMPLEMENTATION DETAILS
+% =========================================================
+\section{Implementation Details}
+The system is built in Python 3.12 using Streamlit (\texttt{1.69.0}), Scikit-learn (\texttt{1.9.1}), Pandas (\texttt{3.1.2}), Plotly (\texttt{6.3.0}), and Joblib (\texttt{1.6.0}). Cross-page state is maintained via \texttt{st.session\_state} so users do not retrain models when switching pages. All file paths are resolved dynamically relative to \texttt{Path(\_\_file\_\_).resolve()} for portability across Windows and Linux cloud containers. The trained model, fitted scaler, feature list, $K$, \texttt{random\_state}, inertia, and Silhouette Score are serialized together in \texttt{models/kmeans\_bundle.joblib}.
+
+% =========================================================
+% 14. ELBOW METHOD
+% =========================================================
+\section{Elbow Method}
+Because WCSS decreases monotonically as $K$ increases (reaching $0$ when $K = n$), minimizing WCSS alone would always favor larger $K$. The Elbow Method plots WCSS against $K$ and identifies the inflection point (``elbow'') where adding another cluster yields diminishing reductions in inertia. Choosing $K$ smaller than the elbow merges distinct segments, while choosing $K$ much larger fragments cohesive groups into overly small clusters.
+
+% =========================================================
+% 15. SILHOUETTE SCORE
+% =========================================================
+\section{Silhouette Score}
+The Silhouette Score evaluates both cluster cohesion and separation. For each sample $i$, let $a(i)$ be the mean intra-cluster distance and $b(i)$ be the mean nearest-cluster distance. The sample's silhouette coefficient is:
+\begin{equation}
+    s(i) = \frac{b(i) - a(i)}{\max(a(i), b(i))}
+\end{equation}
+Values range from $-1$ to $+1$, where values near $+1$ indicate well-separated, compact clusters, values near $0$ indicate overlapping boundaries, and negative values suggest misassignment.
+
+% =========================================================
+% 16. EXPERIMENTAL RESULTS
+% =========================================================
+\section{Experimental Results}
+Evaluating K-Means (\texttt{init='k-means++'}, \texttt{n\_init=10}, \texttt{random\_state=42}) on standardized \texttt{Annual Income (k\$)} and \texttt{Spending Score (1-100)} across $K = 2$ to $10$ produced the exact metrics in Table 3. WCSS drops sharply from $K=2$ ($269.69$) to $K=5$ ($65.57$) before flattening, while the Silhouette Score peaks at $K = 5$ ($0.5547$). Note that because K-Means is unsupervised, there are no ground-truth labels to compute classification accuracy; evaluation relies on inertia, Silhouette Score, cluster balance, and visual separation.
+
+\begin{table}[H]
+    \centering
+    \caption{Observed WCSS (Inertia) and Silhouette Scores for $K = 2$ to $10$ (\texttt{random\_state = 42}).}
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{@{}ccc@{}}
+        \toprule
+        \textbf{Number of Clusters ($K$)} & \textbf{WCSS (Inertia)} & \textbf{Silhouette Score} \\
+        \midrule
+        2 & 269.69 & 0.3213 \\
+        3 & 157.70 & 0.4666 \\
+        4 & 108.92 & 0.4939 \\
+        \textbf{5} & \textbf{65.57} & \textbf{0.5547} \\
+        6 & 55.06 & 0.5399 \\
+        7 & 44.86 & 0.5281 \\
+        8 & 37.23 & 0.4552 \\
+        9 & 32.39 & 0.4571 \\
+        10 & 29.98 & 0.4432 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{../assets/fig4_elbow_silhouette.png}
+    \caption{Elbow Curve (WCSS) and Silhouette Score comparison across $K = 2 \dots 10$.}
+\end{figure}
+
+% =========================================================
+% 17. VISUALIZATIONS
+% =========================================================
+\section{Visualizations}
+Figure 5 displays the five customer segments and their inverse-transformed centroids in original feature units, and Figure 6 compares cluster sizes and mean feature profiles. Figure 7 shows the live Streamlit Cluster Insights interface.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.82\textwidth]{../assets/fig5_clusters_2d.png}
+    \caption{Final K-Means customer segments and centroids ($K = 5$, \texttt{random\_state = 42}).}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{../assets/fig6_cluster_profiles.png}
+    \caption{Cluster size comparison and mean demographic/behavioral profiles.}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{../assets/app_screenshot.png}
+    \caption{Live Streamlit application interface (Cluster Insights page).}
+\end{figure}
+
+% =========================================================
+% 18. CLUSTER INTERPRETATION
+% =========================================================
+\section{Cluster Interpretation}
+Table 4 summarizes the actual computed characteristics of each cluster at $K = 5$.
+
+\begin{table}[H]
+    \centering
+    \caption{Observed Customer Segment Profiles ($K = 5$, $n = 200$).}
+    \renewcommand{\arraystretch}{1.25}
+    \begin{tabular}{@{}cccccccc@{}}
+        \toprule
+        \textbf{Cluster} & \textbf{Count} & \textbf{Share} & \textbf{Avg Age} & \textbf{Avg Income (k\$)} & \textbf{Avg Score} & \textbf{Female / Male} \\
+        \midrule
+        0 & 81 & 40.5\% & 42.72 & 55.30 & 49.52 & 48 / 33 \\
+        1 & 39 & 19.5\% & 32.69 & 86.54 & 82.13 & 21 / 18 \\
+        2 & 22 & 11.0\% & 25.27 & 25.73 & 79.36 & 13 / 9 \\
+        3 & 35 & 17.5\% & 41.11 & 88.20 & 17.11 & 16 / 19 \\
+        4 & 23 & 11.5\% & 45.22 & 26.30 & 20.91 & 14 / 9 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Based on these observed averages relative to the dataset means (Income \$60.56k, Spending Score 50.20):
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Cluster 0 --- Core / Balanced Customers (40.5\%):} Moderate income (\$55.30k) and moderate spending (49.52), averaging 42.72 years old.
+    \item \textbf{Cluster 1 --- VIP / Target Customers (19.5\%):} High income (\$86.54k) and high spending (82.13), predominantly younger adults (avg 32.69 years).
+    \item \textbf{Cluster 2 --- Enthusiastic / Impulse Buyers (11.0\%):} Low income (\$25.73k) yet high spending (79.36), the youngest segment (avg 25.27 years).
+    \item \textbf{Cluster 3 --- Careful / Untapped Potential (17.5\%):} Highest average income (\$88.20k) but lowest spending score (17.11), averaging 41.11 years.
+    \item \textbf{Cluster 4 --- Budget-Conscious Customers (11.5\%):} Low income (\$26.30k) and low spending (20.91), the oldest average age (45.22 years).
+\end{itemize}
+
+% =========================================================
+% 19. APPLICATIONS IN BUSINESS
+% =========================================================
+\section{Applications in Business}
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Retention \& VIP Loyalty (Cluster 1):} Offer exclusive loyalty tiers, early access to new arrivals, and personalized concierge services to maximize lifetime value.
+    \item \textbf{Revenue Expansion (Cluster 3):} Target high-income, low-spending shoppers with quality-focused messaging, curated product recommendations, and membership incentives.
+    \item \textbf{Promotional Engagement (Cluster 2):} Reach younger, high-spending shoppers via flash sales, bundle discounts, and social-media campaigns.
+    \item \textbf{Steady Cross-Selling (Cluster 0):} Maintain engagement among the largest core segment with seasonal promotions and reward points.
+    \item \textbf{Cost-Efficient Outreach (Cluster 4):} Use low-cost digital channels and clearance alerts rather than expensive personalized campaigns.
+\end{itemize}
+
+% =========================================================
+% 20. LIMITATIONS
+% =========================================================
+\section{Limitations}
+\begin{itemize}[leftmargin=1.5em]
+    \item K-Means assumes roughly spherical, equal-variance clusters and requires $K$ to be specified beforehand.
+    \item Euclidean centroids can be sensitive to extreme outliers.
+    \item The dataset contains $200$ static customer records without purchase timestamps or product categories.
+\end{itemize}
+
+% =========================================================
+% 21. FUTURE IMPROVEMENTS
+% =========================================================
+\section{Future Improvements}
+\begin{itemize}[leftmargin=1.5em]
+    \item Incorporate Recency, Frequency, and Monetary (RFM) transaction features for behavioral depth.
+    \item Benchmark K-Means against density-based (DBSCAN) and probabilistic (Gaussian Mixture Model) clustering.
+    \item Integrate automated periodic retraining when new point-of-sale data is ingested.
+\end{itemize}
+
+% =========================================================
+% 22. CONCLUSION
+% =========================================================
+\section{Conclusion}
+This project successfully demonstrates the practical application of unsupervised data mining for retail customer segmentation. Through systematic exploration, \texttt{StandardScaler} preprocessing, Elbow and Silhouette evaluation, Joblib persistence, and interactive Streamlit visualization, five clear customer segments were identified at $K = 5$ (Silhouette Score $= 0.5547$, $\text{WCSS} = 65.57$) and mapped to concrete marketing strategies.
+
+% =========================================================
+% 23. REFERENCES
+% =========================================================
+\section{References}
+\begin{enumerate}[leftmargin=1.5em]
+    \item Choudhary, V. (2018). \textit{Mall Customer Segmentation Data}. Kaggle. \url{https://www.kaggle.com/datasets/vjchoudhary7/customer-segmentation-tutorial-in-python}
+    \item Pedregosa, F., Varoquaux, G., Gramfort, A., et al. (2011). Scikit-learn: Machine Learning in Python. \textit{Journal of Machine Learning Research}, 12, 2825--2830.
+    \item Rousseeuw, P. J. (1987). Silhouettes: a graphical aid to the interpretation and validation of cluster analysis. \textit{Journal of Computational and Applied Mathematics}, 20, 53--65.
+    \item Streamlit Documentation. \url{https://docs.streamlit.io/}
+\end{enumerate}
+
+\end{document}
